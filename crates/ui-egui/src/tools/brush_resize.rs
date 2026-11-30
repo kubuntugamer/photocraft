@@ -98,7 +98,7 @@ impl PaintResize {
             return false;
         }
         self.key += 1;
-        self.hud(cx);
+        self.hud(app, cx);
         true
     }
 
@@ -108,7 +108,7 @@ impl PaintResize {
         let Some(space) = cx.space() else { return };
         let step = self.resize.track(&space.view, pointer.pos);
         self.apply(app, step);
-        self.hud(cx);
+        self.hud(app, cx);
     }
 
     /// The button came up: the last values stay.
@@ -126,13 +126,21 @@ impl PaintResize {
 
     /// Asks for the diameter and level readout beside the pointer while a resize runs. `hud`, not `readout`: Show
     /// Transformation Values never hides it. The request lasts one pass, so the tool repeats it every pass.
-    pub(crate) fn hud(&self, cx: &mut ToolContext<'_>) {
+    /// The Background Eraser gets a third row, Opacity, which reads the tool's Tolerance (#18053).
+    pub(crate) fn hud(&self, app: &PhotocraftApp, cx: &mut ToolContext<'_>) {
         if !self.resize.active() {
             return;
         }
 
         let words = cx.words::<CanvasControlWords>();
-        let rows = self.resize.readout_rows(&cx.units(), &words);
+        let mut rows = self.resize.readout_rows(&cx.units(), &words);
+        // The reference's third row is there beside a Hardness row; with "Vary Round Brush Hardness on HUD" off the
+        // level row is already Opacity, and a second one would repeat it.
+        // The tool has no opacity: the row shows its Tolerance, at every value, 0 and 100 % included (#18053).
+        if app.ui.tool == Tool::BackgroundEraser && varies_hardness(app) {
+            let opacity = cx.units().percent(f64::from(app.ui.tool_options.bg_tolerance));
+            rows.push((words.opacity.clone(), opacity));
+        }
         cx.hud(rows);
     }
 
@@ -174,6 +182,10 @@ impl PaintResize {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "brush_resize_background_eraser_opacity_row_tests.rs"]
+mod background_eraser_opacity_row_tests;
 
 #[cfg(test)]
 #[path = "../brush_resize_hardness_rate_tests.rs"]
